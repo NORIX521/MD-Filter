@@ -1,0 +1,18 @@
+# Build outputs & generated intermediate assets
+*.exe
+*.pdb
+*.lnk
+app.ico
+avatar.png
+logo_dark.png
+logo_light.png
+logo_cutout.png
+sample_game.jpg
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vs/
+bin/
+obj/
+*.user
