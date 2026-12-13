@@ -230,6 +230,7 @@ namespace GameFilterStudio
         private bool _customPresetDirty = false;
         private AdaptiveVSyncDriver _vsyncDriver;
         private AboutPagePanel _aboutCanvas;
+        private ReleaseUpdateInfo _pendingUpdate;
         private bool _previewDirty = false;
         private NotifyIcon _trayIcon;
 
@@ -1876,9 +1877,104 @@ namespace GameFilterStudio
                 }
                 catch { }
             };
+            _aboutCanvas.UpdateActionClicked += (s, e) => OnAboutUpdateActionClicked();
             page.Controls.Add(_aboutCanvas);
 
             return page;
+        }
+
+        private void OnAboutUpdateActionClicked()
+        {
+            if (_aboutCanvas == null) return;
+
+            // If update is already detected & ready, start downloading and hot-swapping!
+            if (_aboutCanvas.UpdateState == 3 && _pendingUpdate != null && !string.IsNullOrEmpty(_pendingUpdate.DownloadUrl))
+            {
+                _aboutCanvas.UpdateState = 4;
+                _aboutCanvas.DownloadProgress = 0;
+                _aboutCanvas.UpdateButtonText = "正在下载更新... 0%";
+                _aboutCanvas.UpdateSubText = "下载完成后将自动热替换并重启 MD Filter";
+                _aboutCanvas.Invalidate();
+
+                UpdateManager.DownloadAndInstallAsync(
+                    _pendingUpdate.DownloadUrl,
+                    _pendingUpdate.LatestTag,
+                    pct =>
+                    {
+                        if (!this.IsDisposed && this.IsHandleCreated)
+                        {
+                            this.BeginInvoke(new Action(() =>
+                            {
+                                _aboutCanvas.DownloadProgress = pct;
+                                _aboutCanvas.UpdateButtonText = "正在下载更新... " + pct + "%";
+                                _aboutCanvas.Invalidate();
+                            }));
+                        }
+                    },
+                    err =>
+                    {
+                        if (!this.IsDisposed && this.IsHandleCreated)
+                        {
+                            this.BeginInvoke(new Action(() =>
+                            {
+                                _aboutCanvas.UpdateState = 5;
+                                _aboutCanvas.UpdateButtonText = "重试检查更新";
+                                _aboutCanvas.UpdateSubText = err;
+                                _aboutCanvas.Invalidate();
+                            }));
+                        }
+                    },
+                    () =>
+                    {
+                        if (!this.IsDisposed && this.IsHandleCreated)
+                        {
+                            this.BeginInvoke(new Action(() =>
+                            {
+                                _aboutCanvas.UpdateButtonText = "下载完成，正在热更新重启...";
+                                _aboutCanvas.Invalidate();
+                                _realExit = true;
+                                this.Close();
+                            }));
+                        }
+                    });
+                return;
+            }
+
+            // Otherwise, check GitHub latest release
+            _pendingUpdate = null;
+            _aboutCanvas.UpdateState = 1;
+            _aboutCanvas.UpdateButtonText = "正在检查 GitHub 最新版本...";
+            _aboutCanvas.UpdateSubText = "";
+            _aboutCanvas.Invalidate();
+
+            UpdateManager.CheckForUpdateAsync(info =>
+            {
+                if (this.IsDisposed || !this.IsHandleCreated) return;
+                this.BeginInvoke(new Action(() =>
+                {
+                    if (!string.IsNullOrEmpty(info.ErrorMessage))
+                    {
+                        _aboutCanvas.UpdateState = 5;
+                        _aboutCanvas.UpdateButtonText = "检查失败 · 点击重试";
+                        _aboutCanvas.UpdateSubText = info.ErrorMessage;
+                    }
+                    else if (info.HasUpdate)
+                    {
+                        _pendingUpdate = info;
+                        _aboutCanvas.UpdateState = 3;
+                        _aboutCanvas.UpdateButtonText = "发现新版本 " + info.LatestTag + " · 立即热更新";
+                        _aboutCanvas.UpdateSubText = string.IsNullOrEmpty(info.Summary) ? "点击开始下载并自动替换重启" : info.Summary;
+                        ShowToast("发现新版本 " + info.LatestTag, LiquidTheme.ToggleActive);
+                    }
+                    else
+                    {
+                        _aboutCanvas.UpdateState = 2;
+                        _aboutCanvas.UpdateButtonText = "已是最新版本 (" + GetAppVersionString() + ")";
+                        _aboutCanvas.UpdateSubText = "GitHub 最新发行版：" + info.LatestTag;
+                    }
+                    _aboutCanvas.Invalidate();
+                }));
+            });
         }
 
         private Label CreateSectionTitle(string text, int x, int y)

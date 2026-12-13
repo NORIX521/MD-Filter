@@ -908,9 +908,18 @@ namespace GameFilterStudio
         public string QqText = "554330073";
 
         public event EventHandler CopyQqClicked;
+        public event EventHandler UpdateActionClicked;
+
+        // Update UI state
+        public int UpdateState = 0; // 0=Idle, 1=Checking, 2=UpToDate, 3=Available, 4=Downloading, 5=Error
+        public string UpdateButtonText = "检查更新";
+        public string UpdateSubText = "";
+        public int DownloadProgress = 0;
 
         private bool _hoverQqRow = false;
+        private bool _hoverUpdateBtn = false;
         private Rectangle _qqRowRect = Rectangle.Empty;
+        private Rectangle _updateBtnRect = Rectangle.Empty;
 
         public AboutPagePanel()
         {
@@ -927,32 +936,42 @@ namespace GameFilterStudio
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            bool hit = _qqRowRect.Contains(e.Location);
-            if (hit != _hoverQqRow)
+            bool hitQq = _qqRowRect.Contains(e.Location);
+            bool hitUpd = _updateBtnRect.Contains(e.Location) && (UpdateState != 1 && UpdateState != 4);
+            if (hitQq != _hoverQqRow || hitUpd != _hoverUpdateBtn)
             {
-                _hoverQqRow = hit;
-                this.Cursor = hit ? Cursors.Hand : Cursors.Default;
-                Invalidate(_qqRowRect);
+                _hoverQqRow = hitQq;
+                _hoverUpdateBtn = hitUpd;
+                this.Cursor = (hitQq || hitUpd) ? Cursors.Hand : Cursors.Default;
+                Invalidate();
             }
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            if (_hoverQqRow)
+            if (_hoverQqRow || _hoverUpdateBtn)
             {
                 _hoverQqRow = false;
+                _hoverUpdateBtn = false;
                 this.Cursor = Cursors.Default;
-                Invalidate(_qqRowRect);
+                Invalidate();
             }
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            if (e.Button == MouseButtons.Left && _qqRowRect.Contains(e.Location))
+            if (e.Button == MouseButtons.Left)
             {
-                if (CopyQqClicked != null) CopyQqClicked(this, EventArgs.Empty);
+                if (_qqRowRect.Contains(e.Location))
+                {
+                    if (CopyQqClicked != null) CopyQqClicked(this, EventArgs.Empty);
+                }
+                else if (_updateBtnRect.Contains(e.Location) && UpdateState != 1 && UpdateState != 4)
+                {
+                    if (UpdateActionClicked != null) UpdateActionClicked(this, EventArgs.Empty);
+                }
             }
         }
 
@@ -1037,10 +1056,10 @@ namespace GameFilterStudio
                 }
             }
 
-            // 2. Centered Pea-Pod Squircle Logo (128x128) with soft ambient shadow (Dark obsidian squircle in BOTH modes per reference!)
-            int iconSize = 128;
+            // 2. Centered Pea-Pod Squircle Logo (124x124) with soft ambient shadow
+            int iconSize = 124;
             int iconX = (w - iconSize) / 2;
-            int iconY = 82;
+            int iconY = Math.Max(38, (h - 460) / 2);
 
             using (GraphicsPath sh = LiquidTheme.RoundedRect(iconX + 2, iconY + 10, iconSize - 4, iconSize - 4, 28f))
             using (SolidBrush sb = new SolidBrush(LiquidTheme.IsDark ? Color.FromArgb(65, 0, 0, 0) : Color.FromArgb(22, 15, 23, 42)))
@@ -1082,7 +1101,7 @@ namespace GameFilterStudio
             int cardW = 412;
             int cardH = 88;
             int cardX = (w - cardW) / 2;
-            int cardY = iconY + iconSize + 122;
+            int cardY = iconY + iconSize + 114;
 
             if (!LiquidTheme.IsDark)
             {
@@ -1163,6 +1182,60 @@ namespace GameFilterStudio
                     using (Pen tp = new Pen(LiquidTheme.BorderTopSheen, 1f))
                         g.DrawLine(tp, cardX + 18, cardY + 0.5f, cardX + cardW - 18, cardY + 0.5f);
                 }
+            }
+
+            // 5. Minimalist GitHub Auto-Update Strip (aligned directly below Author Card)
+            int updY = cardY + cardH + 16;
+            int updH = 44;
+            _updateBtnRect = new Rectangle(cardX, updY, cardW, updH);
+
+            using (GraphicsPath upPath = LiquidTheme.RoundedRect(cardX, updY, cardW, updH, 13f))
+            {
+                bool isPrimaryStyle = (UpdateState == 3);
+                Color upBg = isPrimaryStyle
+                    ? (_hoverUpdateBtn ? LiquidTheme.PrimaryHover : LiquidTheme.PrimaryBg)
+                    : (_hoverUpdateBtn ? LiquidTheme.SecondaryHover : LiquidTheme.BgCard);
+                using (SolidBrush ub = new SolidBrush(upBg))
+                    g.FillPath(ub, upPath);
+
+                // Live download progress fill bar inside the pill
+                if (UpdateState == 4 && DownloadProgress > 0)
+                {
+                    int progW = Math.Max(8, (int)(cardW * Math.Min(100, DownloadProgress) / 100.0));
+                    g.SetClip(upPath);
+                    using (SolidBrush pb = new SolidBrush(Color.FromArgb(46, LiquidTheme.ToggleActive)))
+                        g.FillRectangle(pb, cardX, updY, progW, updH);
+                    g.ResetClip();
+                }
+
+                if (!isPrimaryStyle)
+                {
+                    using (Pen bp = new Pen(LiquidTheme.BorderHairline, 1f))
+                        g.DrawPath(bp, upPath);
+                }
+
+                Color upFg = isPrimaryStyle ? LiquidTheme.PrimaryFg : LiquidTheme.TextDark;
+                string label = string.IsNullOrEmpty(UpdateButtonText) ? "检查更新" : UpdateButtonText;
+
+                if (UpdateState == 2)
+                {
+                    // Subtle emerald dot for up-to-date status
+                    Size sz = TextRenderer.MeasureText(label, FontManager.Button);
+                    int dotX = cardX + (cardW - sz.Width) / 2 - 12;
+                    using (SolidBrush db = new SolidBrush(LiquidTheme.ToggleActive))
+                        g.FillEllipse(db, dotX, updY + (updH - 7) / 2, 7, 7);
+                }
+
+                TextRenderer.DrawText(g, label, FontManager.Button,
+                    new Rectangle(cardX, updY, cardW, updH), upFg,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+
+            if (!string.IsNullOrEmpty(UpdateSubText))
+            {
+                TextRenderer.DrawText(g, UpdateSubText, FontManager.Caption,
+                    new Rectangle(cardX, updY + updH + 8, cardW, 20), LiquidTheme.TextSecondary,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
         }
 

@@ -7,7 +7,7 @@
 **零帧损硬件直通 Windows 游戏画质滤镜与屏幕准星工具**
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D6?style=flat-square&logo=windows)](#)
-[![Version](https://img.shields.io/badge/Version-5.5-22C55E?style=flat-square)](https://github.com/NORIX521/MD-Filter/releases/latest)
+[![Version](https://img.shields.io/badge/Version-5.6-22C55E?style=flat-square)](https://github.com/NORIX521/MD-Filter/releases/latest)
 [![Download](https://img.shields.io/badge/Download-MD%20Filter.exe-2E7CF6?style=flat-square)](https://github.com/NORIX521/MD-Filter/releases/latest)
 [![Zero FPS Loss](https://img.shields.io/badge/FPS%20Loss-0%25%20Hardware%20LUT-111113?style=flat-square)](#)
 [![Anti-Cheat Safe](https://img.shields.io/badge/Anti--Cheat-Zero%20Injection-111113?style=flat-square)](#)
@@ -26,6 +26,27 @@
 - **真正 0 FPS 帧数损耗**：不破坏 Windows DirectFlip / MPO 硬件合成通道，高帧率竞技游戏中完全不掉帧。
 - **反作弊安全**：零进程注入、零内存读写、零 Hook，兼容主流竞技游戏反作弊系统。
 - **相机 RAW 级分区调色曲线**：独立解耦的高光滚降（防雪地/天空过曝）、Toe 保护电影对比度、暗部提亮、S 曲线去灰、色温/色调与 RGB 三通道独立增益，彻底告别普通滤镜“提亮就发灰、加对比就死黑”的问题。
+
+---
+
+## 滤镜效果前后对比
+
+以下案例均由 **MD Filter 真实硬件 LUT + 色彩矩阵引擎** 直接渲染（左侧为游戏原画，右侧为开启滤镜后的实时画面，**0 FPS 帧数损耗**）：
+
+### 1. 推荐默认（作者精选 · 冷冽通透 / 控高光提暗部）
+<p align="center">
+  <img src="docs/compare-default.jpg" alt="原画 vs 推荐默认" width="96%" />
+</p>
+
+### 2. 极清通透（雪地 / 强光去雾 · 暗部不死黑）
+<p align="center">
+  <img src="docs/compare-ultraclear.jpg" alt="原画 vs 极清通透" width="96%" />
+</p>
+
+### 3. 鲜艳（高辨识度色彩增强 · 竞技索敌更直观）
+<p align="center">
+  <img src="docs/compare-vivid.jpg" alt="原画 vs 鲜艳" width="96%" />
+</p>
 
 ---
 
@@ -60,7 +81,7 @@
 ### 4. 现代极简桌面体验
 - **浅色 / 深色双主题 + 跟随 Windows 系统自动切换**，支持八方向自由缩放与最大化。
 - **自适应高刷 VSync 按需驱动**：自动适配 60Hz / 144Hz / 240Hz / 300Hz 显示器刷新率，静止与最小化时自动休眠零占用。
-- 支持开机静默自启、关闭最小化至右下角系统托盘、OSD 顶部轻量提示条。
+- 支持开机静默自启、关闭最小化至右下角系统托盘、OSD 顶部轻量提示条，以及**「关于」页一键检查 GitHub 更新并应用内热替换重启**。
 
 ---
 
@@ -106,11 +127,18 @@ MD-Filter/
 ├── LiquidControls.cs       # 极简双主题 UI 控件库与按需 VSync 驱动
 ├── MainForm.cs             # 主窗体与侧边栏响应式布局
 ├── OverlayWindows.cs       # 点击穿透屏幕准星、OSD 提示与游戏进程监听
+├── UpdateManager.cs        # GitHub Releases 自动检查更新、进度下载与热替换引擎
 ├── Program.cs              # 程序入口与单实例保护
 ├── GenerateAssets.ps1      # 图标与抠图资源生成脚本
 ├── build.ps1               # 一键原生编译与部署脚本
 └── LICENSE                 # MIT 开源协议
 ```
+
+---
+
+## 更新日志
+
+查看完整版本变更记录：[CHANGELOG.md](CHANGELOG.md)
 
 ---
 

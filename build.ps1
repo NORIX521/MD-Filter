@@ -49,6 +49,7 @@ if (Test-Path $fontSemi) { $resArgs += "/resource:$fontSemi,GameFilterStudio.Ali
     (Join-Path $dir "LiquidControls.cs") `
     (Join-Path $dir "DarkSlider.cs") `
     (Join-Path $dir "FilterPreviewPanel.cs") `
+    (Join-Path $dir "UpdateManager.cs") `
     (Join-Path $dir "OverlayWindows.cs") `
     (Join-Path $dir "MainForm.cs") `
     (Join-Path $dir "Program.cs")
