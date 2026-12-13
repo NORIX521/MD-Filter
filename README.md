@@ -7,7 +7,7 @@
 **零帧损硬件直通 Windows 游戏画质滤镜与屏幕准星工具**
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D6?style=flat-square&logo=windows)](#)
-[![Version](https://img.shields.io/badge/Version-5.4-22C55E?style=flat-square)](https://github.com/NORIX521/MD-Filter/releases/latest)
+[![Version](https://img.shields.io/badge/Version-5.5-22C55E?style=flat-square)](https://github.com/NORIX521/MD-Filter/releases/latest)
 [![Download](https://img.shields.io/badge/Download-MD%20Filter.exe-2E7CF6?style=flat-square)](https://github.com/NORIX521/MD-Filter/releases/latest)
 [![Zero FPS Loss](https://img.shields.io/badge/FPS%20Loss-0%25%20Hardware%20LUT-111113?style=flat-square)](#)
 [![Anti-Cheat Safe](https://img.shields.io/badge/Anti--Cheat-Zero%20Injection-111113?style=flat-square)](#)
