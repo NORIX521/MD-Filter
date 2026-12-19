@@ -463,6 +463,29 @@ namespace GameFilterStudio
             night.Sharpen = 0.68;
             list.Add(night);
 
+            FilterParams x01 = new FilterParams();
+            x01.Name = "X01专用";
+            x01.Description = "X01 专用高对比冷色预设";
+            x01.IsBuiltIn = true;
+            x01.Style = (FilterStyleMode)0;
+            x01.Brightness = 0.0634;
+            x01.Contrast = 1.5027;
+            x01.Saturation = 1.6761;
+            x01.Gamma = 1.0885;
+            x01.ShadowLift = 0.8289;
+            x01.HighlightRoll = 0.9000;
+            x01.SCurve = 1.0000;
+            x01.BlackLevel = 0.0133;
+            x01.WhiteLevel = 1.0000;
+            x01.Temperature = -0.1681;
+            x01.Tint = 0.0000;
+            x01.Hue = 0.00;
+            x01.RedGain = 1.0000;
+            x01.GreenGain = 1.0000;
+            x01.BlueGain = 1.0000;
+            x01.Sharpen = 0.7400;
+            list.Add(x01);
+
             return list;
         }
 

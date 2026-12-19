@@ -15,6 +15,7 @@ namespace GameFilterStudio
         public bool HasUpdate;
         public string LatestTag;
         public Version LatestVersion;
+        public string Sha256;
         public string DownloadUrl;
         public string ReleasePageUrl;
         public string Summary;
@@ -26,7 +27,7 @@ namespace GameFilterStudio
     /// </summary>
     public static class UpdateManager
     {
-        private const string LatestReleaseApi = "https://api.github.com/repos/NORIX521/MD-Filter/releases/latest";
+
 
         static UpdateManager()
         {
@@ -53,121 +54,105 @@ namespace GameFilterStudio
             });
         }
 
+        private const string PublicKey = "<RSAKeyValue><Modulus>wwil3GqtJbm22+8iTM9KWqGdqaTZuGwDKFNOtxwu9XL2yoYp79XQriyLsNrrbSbd6Nz0/rp25Yu5R0QslcmzQTLOE54+QdcXeD2TFB4BF+ibzQftSnFuxqH0RXN8UQrPIZ+nTb144MfO86C/oq6lmnXsj22Dg9X+R9cz7wprDRVUcD+kkqi2kdOl9l3cWyhEw/vuIXBDhkEDea3Jt60JrAkUKpk0g15KuGVD3zTCu+4M9P58qJxkQ1iOEAG+poA6eY6wbOr+Cn8OWlgT0H6T8Qqfw6Dmshv2x59TWwf4jT+iq/kiCiEaAL6ypz+1+mwyyqQLrSwIAqeNgEPaDO/9gSj8EXh/khcWBXKiXKiM7Sl+klOlokSu7tSNVqLeuo2HUw8Ez3mW/GrK/I+TW3PzR4H545SDWIMtCci5MBr7sW8rHjVW9qRn1PIaDfbKFbfilZdYJMv7YSe3YhWm8WbYkvqVaERVvmN7hggKN5wXbvsryd27lmzBFfEb8HUAgRBB</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
+        private const string Repo = "NORIX521/MD-Filter";
+        private const string Proxy = "https://gh-proxy.org/";
+        private const string Raw = "https://raw.githubusercontent.com/" + Repo + "/main/latest.txt";
+
+        private static void Fetch(string url, Stream output, int limit, Action<int> progress)
+        {
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "MD-Filter-Updater";
+            req.Timeout = req.ReadWriteTimeout = progress == null ? 5500 : 15000;
+            using (var response = req.GetResponse())
+            using (Stream input = response.GetResponseStream())
+            {
+                byte[] buf = new byte[65536];
+                int count, last = -1;
+                var clock = Stopwatch.StartNew();
+                while ((count = input.Read(buf, 0, buf.Length)) > 0)
+                {
+                    if (output.Length + count > limit || clock.Elapsed.TotalSeconds > (limit < 10000 ? 8 : 180))
+                        throw new IOException();
+                    output.Write(buf, 0, count);
+                    if (progress != null && response.ContentLength > 0)
+                    {
+                        int pct = (int)(output.Length * 100 / response.ContentLength);
+                        if (pct != last) progress(last = pct);
+                    }
+                }
+            }
+        }
+
+        private static ReleaseUpdateInfo Verify(string text)
+        {
+            string[] fields = text.Trim().Split('|');
+            if (fields.Length != 3 || !Regex.IsMatch(fields[0], @"^v\d+\.\d+\.\d+$") ||
+                !Regex.IsMatch(fields[1], "^[A-F0-9]{64}$")) throw new InvalidDataException();
+            using (var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(
+                new System.Security.Cryptography.CspParameters(24)))
+            {
+                rsa.PersistKeyInCsp = false;
+                rsa.FromXmlString(PublicKey);
+                if (!rsa.VerifyData(Encoding.ASCII.GetBytes(fields[0]+"|"+fields[1]), "SHA256",
+                    Convert.FromBase64String(fields[2]))) throw new InvalidDataException();
+            }
+            Version version = new Version(fields[0].Substring(1));
+            return new ReleaseUpdateInfo {
+                LatestTag = fields[0], LatestVersion = version, Sha256 = fields[1],
+                DownloadUrl = "https://github.com/" + Repo + "/releases/download/" + fields[0] + "/MD.Filter.exe",
+                ReleasePageUrl = "https://github.com/" + Repo + "/releases/tag/" + fields[0],
+                Summary = "版本签名已验证", HasUpdate = CompareMajorMinorBuild(version, GetCurrentVersion()) > 0
+            };
+        }
+
         private static ReleaseUpdateInfo CheckForUpdateSync()
         {
-            ReleaseUpdateInfo info = new ReleaseUpdateInfo();
-            try
+            ReleaseUpdateInfo best = null;
+            foreach (string url in new [] { Raw, "https://cdn.jsdelivr.net/gh/" + Repo + "@main/latest.txt", Proxy + Raw })
             {
-                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(LatestReleaseApi);
-                req.UserAgent = "MD-Filter-Updater";
-                req.Accept = "application/vnd.github+json";
-                req.Timeout = 10000;
-                req.ReadWriteTimeout = 10000;
-
-                string json;
-                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                try
                 {
-                    json = sr.ReadToEnd();
+                    using (var data = new MemoryStream())
+                    {
+                        Fetch(url, data, 4096, null);
+                        var info = Verify(Encoding.ASCII.GetString(data.ToArray()));
+                        if (best == null || best.LatestVersion < info.LatestVersion) best = info;
+                        if (url == Raw || info.HasUpdate) break;
+                    }
                 }
-
-                string tag = ExtractJsonString(json, "tag_name");
-                string htmlUrl = ExtractJsonString(json, "html_url");
-                string body = ExtractJsonString(json, "body");
-                string exeUrl = ExtractExeDownloadUrl(json);
-
-                if (string.IsNullOrEmpty(tag))
-                {
-                    info.ErrorMessage = "未检测到已发布的版本信息";
-                    return info;
-                }
-
-                Version remoteVer = ParseVersion(tag);
-                Version localVer = GetCurrentVersion();
-
-                info.LatestTag = tag;
-                info.LatestVersion = remoteVer;
-                info.DownloadUrl = exeUrl;
-                info.ReleasePageUrl = string.IsNullOrEmpty(htmlUrl) ? "https://github.com/NORIX521/MD-Filter/releases/latest" : htmlUrl;
-                info.Summary = ExtractFirstLine(body);
-                info.HasUpdate = (remoteVer != null && CompareMajorMinorBuild(remoteVer, localVer) > 0);
+                catch (Exception) { }
             }
-            catch (WebException wex)
-            {
-                HttpWebResponse r = wex.Response as HttpWebResponse;
-                if (r != null && (int)r.StatusCode == 403)
-                    info.ErrorMessage = "GitHub 接口请求受限，请稍后再试";
-                else
-                    info.ErrorMessage = "连接 GitHub 失败，请检查网络";
-            }
-            catch (Exception ex)
-            {
-                info.ErrorMessage = "检查更新失败：" + ex.Message;
-            }
-            return info;
+            return best ?? new ReleaseUpdateInfo { ErrorMessage = "更新线路不可用或签名无效，请稍后重试" };
         }
 
-        public static void DownloadAndInstallAsync(
-            string downloadUrl,
-            string tagName,
-            Action<int> onProgress,
-            Action<string> onError,
-            Action onReadyToExit)
+        public static void DownloadAndInstallAsync(string downloadUrl, string sha256,
+            Action<int> onProgress, Action<string> onError, Action onReadyToExit)
         {
-            if (string.IsNullOrEmpty(downloadUrl))
-            {
-                if (onError != null) onError("该版本未附带可执行文件安装包");
-                return;
-            }
-
-            string safeTag = Regex.Replace(tagName ?? "latest", @"[^a-zA-Z0-9\._\-]", "");
-            string tempExe = Path.Combine(Path.GetTempPath(), "MDFilter_Update_" + safeTag + ".exe");
-
-            try
-            {
-                if (File.Exists(tempExe)) File.Delete(tempExe);
-
-                WebClient wc = new WebClient();
-                wc.Headers.Add("User-Agent", "MD-Filter-Updater");
-                wc.DownloadProgressChanged += (s, e) =>
+            ThreadPool.QueueUserWorkItem(delegate {
+                foreach (string url in new [] {downloadUrl, Proxy + downloadUrl})
                 {
-                    if (onProgress != null) onProgress(e.ProgressPercentage);
-                };
-                wc.DownloadFileCompleted += (s, e) =>
-                {
-                    try { wc.Dispose(); } catch { }
-                    if (e.Cancelled || e.Error != null)
-                    {
-                        try { if (File.Exists(tempExe)) File.Delete(tempExe); } catch { }
-                        if (onError != null) onError("下载失败，请检查网络连接");
-                        return;
-                    }
-
-                    if (!ValidatePeExecutable(tempExe))
-                    {
-                        try { if (File.Exists(tempExe)) File.Delete(tempExe); } catch { }
-                        if (onError != null) onError("下载文件校验失败，已中止安装");
-                        return;
-                    }
-
+                    string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".exe");
                     try
                     {
-                        LaunchHotSwapScript(tempExe, Application.ExecutablePath, Process.GetCurrentProcess().Id);
-                        if (onReadyToExit != null) onReadyToExit();
+                        using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+                        using (var hash = System.Security.Cryptography.SHA256.Create())
+                        {
+                            Fetch(url, output, 100 * 1024 * 1024, onProgress);
+                            output.Position = 0;
+                            if (BitConverter.ToString(hash.ComputeHash(output)).Replace("-", "") != sha256)
+                                throw new InvalidDataException();
+                        }
+                        if (!ValidatePeExecutable(path)) throw new InvalidDataException();
+                        LaunchHotSwapScript(path, Application.ExecutablePath, Process.GetCurrentProcess().Id);
                     }
-                    catch (Exception ex)
-                    {
-                        if (onError != null) onError("启动热更新失败：" + ex.Message);
-                    }
-                };
-                wc.DownloadFileAsync(new Uri(downloadUrl), tempExe);
-            }
-            catch (Exception ex)
-            {
-                if (onError != null) onError("无法开始下载：" + ex.Message);
-            }
+                    catch (Exception) { try { File.Delete(path); } catch { } continue; }
+                    if (onReadyToExit != null) onReadyToExit();
+                    return;
+                }
+                if (onError != null) onError("下载失败或文件校验不通过，已保留当前版本");
+            });
         }
-
         private static bool ValidatePeExecutable(string path)
         {
             try
@@ -230,57 +215,6 @@ namespace GameFilterStudio
             return ab.CompareTo(bb);
         }
 
-        private static Version ParseVersion(string tag)
-        {
-            try
-            {
-                string clean = tag.Trim().TrimStart('v', 'V');
-                int dash = clean.IndexOf('-');
-                if (dash > 0) clean = clean.Substring(0, dash);
-                string[] parts = clean.Split('.');
-                int maj = parts.Length > 0 ? int.Parse(parts[0]) : 0;
-                int min = parts.Length > 1 ? int.Parse(parts[1]) : 0;
-                int bld = parts.Length > 2 ? int.Parse(parts[2]) : 0;
-                return new Version(maj, min, bld, 0);
-            }
-            catch { return null; }
-        }
-
-        private static string ExtractJsonString(string json, string key)
-        {
-            Match m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
-            if (!m.Success) return "";
-            return UnescapeJson(m.Groups[1].Value);
-        }
-
-        private static string ExtractExeDownloadUrl(string json)
-        {
-            MatchCollection mc = Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
-            foreach (Match m in mc)
-            {
-                string url = UnescapeJson(m.Groups[1].Value);
-                if (url.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                    return url;
-            }
-            return "";
-        }
-
-        private static string UnescapeJson(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return "";
-            return s.Replace("\\r\\n", "\n").Replace("\\n", "\n").Replace("\\t", " ").Replace("\\\"", "\"").Replace("\\\\", "\\");
-        }
-
-        private static string ExtractFirstLine(string body)
-        {
-            if (string.IsNullOrEmpty(body)) return "";
-            foreach (string raw in body.Split('\n'))
-            {
-                string line = raw.Trim().TrimStart('#', '-', '*', ' ');
-                if (line.Length >= 4 && !line.StartsWith("MD Filter", StringComparison.OrdinalIgnoreCase) && !line.StartsWith("更新内容"))
-                    return line.Length > 42 ? line.Substring(0, 42) + "..." : line;
-            }
-            return "";
-        }
     }
 }
+

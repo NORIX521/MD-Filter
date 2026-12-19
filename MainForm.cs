@@ -200,6 +200,8 @@ namespace GameFilterStudio
         private const uint SWP_NOACTIVATE = 0x0010;
 
         private FilterEngine _engine;
+        private readonly Timer _colorTimer = new Timer { Interval = 1500 };
+        private int _restoreTicks;
         private FilterParams _current;
         private AppSettings _settings;
         private List<FilterParams> _presets;
@@ -360,6 +362,7 @@ namespace GameFilterStudio
             _logoLightImg = LoadEmbeddedResourceImage("GameFilterStudio.logo_light.png");
             _logoCutoutImg = LoadEmbeddedResourceImage("GameFilterStudio.logo_cutout.png");
             _engine = new FilterEngine();
+            _engine.AdvancedColor = FilterEngine.AdvancedColorEnabled();
             _settings = AppSettings.Load();
             LiquidTheme.Apply(ResolveEffectiveDarkMode());
 
@@ -417,6 +420,22 @@ namespace GameFilterStudio
             UpdateAboutRefreshLabel();
 
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            _colorTimer.Tick += delegate {
+                if (_engine == null) return;
+                bool advanced = FilterEngine.AdvancedColorEnabled();
+                if (advanced != _engine.AdvancedColor)
+                {
+                    _engine.AdvancedColor = advanced;
+                    _restoreTicks = 2;
+                }
+                if (_restoreTicks > 0)
+                {
+                    --_restoreTicks;
+                    if (_settings.FilterEnabled) ApplyLiveFilter(true, true);
+                }
+                UpdateStatusText();
+            };
+            _colorTimer.Start();
             SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
             this.LocationChanged += (s, e) => RefreshMonitorHz();
         }
@@ -580,7 +599,7 @@ namespace GameFilterStudio
         private void OnDisplaySettingsChanged(object sender, EventArgs e)
         {
             if (this.IsHandleCreated && !this.IsDisposed)
-                this.BeginInvoke(new Action(RefreshMonitorHz));
+                this.BeginInvoke(new Action(delegate { RefreshMonitorHz(); _restoreTicks = 2; }));
         }
 
         private void RefreshMonitorHz()
@@ -1898,7 +1917,7 @@ namespace GameFilterStudio
 
                 UpdateManager.DownloadAndInstallAsync(
                     _pendingUpdate.DownloadUrl,
-                    _pendingUpdate.LatestTag,
+                    _pendingUpdate.Sha256,
                     pct =>
                     {
                         if (!this.IsDisposed && this.IsHandleCreated)
@@ -1943,7 +1962,7 @@ namespace GameFilterStudio
             // Otherwise, check GitHub latest release
             _pendingUpdate = null;
             _aboutCanvas.UpdateState = 1;
-            _aboutCanvas.UpdateButtonText = "正在检查 GitHub 最新版本...";
+            _aboutCanvas.UpdateButtonText = "正在检查最新版本...";
             _aboutCanvas.UpdateSubText = "";
             _aboutCanvas.Invalidate();
 
@@ -1970,7 +1989,7 @@ namespace GameFilterStudio
                     {
                         _aboutCanvas.UpdateState = 2;
                         _aboutCanvas.UpdateButtonText = "已是最新版本 (" + GetAppVersionString() + ")";
-                        _aboutCanvas.UpdateSubText = "GitHub 最新发行版：" + info.LatestTag;
+                        _aboutCanvas.UpdateSubText = "最新发行版：" + info.LatestTag;
                     }
                     _aboutCanvas.Invalidate();
                 }));
@@ -2774,7 +2793,9 @@ namespace GameFilterStudio
         {
             if (_statusCard != null && _current != null && _settings != null)
             {
-                _statusCard.PresetName = _current.Name;
+                _statusCard.PresetName = _settings.FilterEnabled && _engine != null && _engine.AdvancedColor
+                    ? "HDR/高级色彩 · 色阶暂停" : _settings.FilterEnabled && _engine != null && !_engine.IsGammaReady
+                    ? "色阶不可用 · 请切至 SDR" : _current.Name;
                 _statusCard.IsActive = _settings.FilterEnabled;
                 _statusCard.Invalidate();
             }
@@ -2957,6 +2978,7 @@ namespace GameFilterStudio
 
             FlushCustomPresetAutoSave();
             LiquidTheme.WakeVSync = null;
+            _colorTimer.Dispose();
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             if (_autoSaveTimer != null) { _autoSaveTimer.Stop(); _autoSaveTimer.Dispose(); _autoSaveTimer = null; }

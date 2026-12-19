@@ -123,7 +123,38 @@ namespace GameFilterStudio
         private NvAPI_SetDVCLevel_t _nvSetDvc;
         private List<NvDisplayEntry> _nvDisplays = new List<NvDisplayEntry>();
 
-        private bool _gammaReady;
+        private volatile bool _gammaReady;
+        public volatile bool AdvancedColor;
+
+        [DllImport("user32.dll")]
+        static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+        [DllImport("user32.dll")]
+        static extern int QueryDisplayConfig(uint flags, ref uint paths, [Out] byte[] pathData,
+            ref uint modes, [Out] byte[] modeData, IntPtr topology);
+        [DllImport("user32.dll")]
+        static extern int DisplayConfigGetDeviceInfo([In, Out] byte[] data);
+
+        // DISPLAYCONFIG_PATH_INFO is 72 bytes. Target adapter LUID and id start at byte 20.
+        public static bool AdvancedColorEnabled()
+        {
+            try
+            {
+                uint n, m;
+                if (GetDisplayConfigBufferSizes(2, out n, out m) != 0) return false;
+                byte[] paths = new byte[n * 72];
+                if (QueryDisplayConfig(2, ref n, paths, ref m, new byte[m * 64], IntPtr.Zero) != 0) return false;
+                for (int i = 0; i < n; ++i)
+                {
+                    byte[] info = new byte[32];
+                    info[0] = 9; // DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO
+                    info[4] = 32;
+                    Buffer.BlockCopy(paths, i * 72 + 20, info, 8, 12);
+                    if (DisplayConfigGetDeviceInfo(info) == 0 && (info[20] & 2) != 0) return true;
+                }
+            }
+            catch (EntryPointNotFoundException) { }
+            return false;
+        }
         private bool _hasOriginalRamp;
         private RAMP _originalRamp;
         private volatile bool _disposed;
@@ -387,9 +418,10 @@ namespace GameFilterStudio
                         if (_nvReady) ApplyNvDvcImmediate(snap.Saturation);
                         else if (_amdReady) ApplyAmdSatImmediate(snap.Saturation);
                     }
-                    if (doGamma && _gammaReady)
+                    if (doGamma && !AdvancedColor)
                     {
-                        ApplyGammaLutImmediate(snap);
+                        if (!_gammaReady) CaptureOriginalGammaRamp();
+                        if (_gammaReady) ApplyGammaLutImmediate(snap);
                         _lastGammaTicks = sw.ElapsedMilliseconds;
                     }
                 }
@@ -483,7 +515,7 @@ namespace GameFilterStudio
                 _amdLastSat = _amdDefaultSat;
             }
 
-            if (resetGamma && _hasOriginalRamp)
+            if (resetGamma && !AdvancedColor && _hasOriginalRamp)
             {
                 IntPtr hdc = IntPtr.Zero;
                 try
